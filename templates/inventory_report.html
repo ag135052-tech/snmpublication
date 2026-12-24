@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block heading %}Inventory Report{% endblock %}
+{% block content %}
+<p class="subtitle">Filter your inventory, choose report columns, and download the results.</p>
+<section class="panel formpanel">
+  <form class="report-filters" method="get" action="{{ url_for('inventory_report') }}">
+    <div class="report-filter-grid">
+      <label>Category
+        <select name="category">
+          <option value="">All categories</option>
+          {% for item in categories %}
+          <option value="{{ item }}" {% if category == item %}selected{% endif %}>{{ item }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>Supplier
+        <select name="supplier">
+          <option value="">All suppliers</option>
+          {% for item in suppliers %}
+          <option value="{{ item }}" {% if supplier == item %}selected{% endif %}>{{ item }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>Stock status
+        <select name="stock_status">
+          <option value="all" {% if stock_status == 'all' %}selected{% endif %}>All statuses</option>
+          <option value="in_stock" {% if stock_status == 'in_stock' %}selected{% endif %}>In stock (&gt; 5)</option>
+          <option value="low_stock" {% if stock_status == 'low_stock' %}selected{% endif %}>Low stock (1–5)</option>
+          <option value="out_of_stock" {% if stock_status == 'out_of_stock' %}selected{% endif %}>Out of stock</option>
+        </select>
+      </label>
+    </div>
+    <fieldset class="report-columns">
+      <legend>Columns to include</legend>
+      <div class="column-options">
+        {% for key, label in column_labels.items() %}
+        <label><input type="checkbox" name="columns" value="{{ key }}" {% if key in selected_columns %}checked{% endif %}> {{ label }}</label>
+        {% endfor %}
+      </div>
+    </fieldset>
+    <div class="report-actions">
+      <a class="btn" href="{{ url_for('inventory_report') }}">Reset</a>
+      <button class="btn primary" type="submit">Generate Report</button>
+    </div>
+  </form>
+</section>
+
+<section class="stats report-stats">
+  <div class="stat"><div class="statlabel">Matching titles</div><div class="number">{{ books|length }}</div></div>
+  <div class="stat"><div class="statlabel">Matching stock units</div><div class="number">{{ total_units }}</div></div>
+  <div class="stat"><div class="statlabel">Inventory value</div><div class="number">₹{{ "%.2f"|format(inventory_value) }}</div></div>
+</section>
+
+<section class="panel">
+  <div class="panelhead">
+    <div><h2>Report Results</h2><p>{{ category or 'All categories' }} · {{ supplier or 'All suppliers' }} · {{ stock_status_label }}</p></div>
+    <div class="report-downloads">
+      <a class="btn" href="{{ url_for('export_inventory_report', report_format='xlsx', category=category, supplier=supplier, stock_status=stock_status, columns=selected_columns) }}">Download Excel</a>
+      <a class="btn" href="{{ url_for('export_inventory_report', report_format='pdf', category=category, supplier=supplier, stock_status=stock_status, columns=selected_columns) }}">Download PDF</a>
+    </div>
+  </div>
+  <div class="tablewrap">
+    <table>
+      <thead><tr>{% for column in selected_columns %}<th>{{ column_labels[column] }}</th>{% endfor %}</tr></thead>
+      <tbody>
+      {% for book in books %}
+        <tr>
+          {% for column in selected_columns %}
+          <td>{% if column == 'price' %}₹{{ "%.2f"|format(book[column]) }}{% elif book[column] is none or book[column] == '' %}—{% else %}{{ book[column] }}{% endif %}</td>
+          {% endfor %}
+        </tr>
+      {% else %}
+        <tr><td class="empty" colspan="{{ selected_columns|length }}">No books match these report filters.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

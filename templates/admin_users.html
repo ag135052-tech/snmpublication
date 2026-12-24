@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block heading %}User Approvals{% endblock %}
+{% block content %}
+<p class="subtitle">Review account registrations and administrator access requests.</p>
+<section class="panel approval-grid">
+  <div class="approval-section access-requests">
+    <h2>Admin Access Requests</h2>
+    <div class="approval-list">
+      {% for item in access_requests %}
+      <div class="approval-row">
+        <div class="request-details">
+          <strong>{{ item.name }}</strong><small>{{ item.email }} · Requested {{ item.requested_at }}</small>
+          <p>{{ item.reason }}</p>
+        </div>
+        <div class="approval-actions">
+          <form method="post" action="{{ url_for('admin_access_request_action', request_id=item.id, action='approve') }}"><button class="approve">Grant access</button></form>
+          <form method="post" action="{{ url_for('admin_access_request_action', request_id=item.id, action='reject') }}"><button class="reject">Reject</button></form>
+        </div>
+      </div>
+      {% else %}
+      <p class="empty-state">No pending administrator access requests.</p>
+      {% endfor %}
+    </div>
+  </div>
+  <div class="approval-section">
+    <h2>Pending Approval</h2>
+    <div class="approval-list">
+      {% for user in pending %}
+      <div class="approval-row">
+        <div><strong>{{ user.name }}</strong><small>{{ user.email }}</small></div>
+        <div class="approval-actions">
+          <form method="post" action="{{ url_for('admin_user_action', user_id=user.id, action='approve') }}"><button class="approve">Approve</button></form>
+          <form method="post" action="{{ url_for('admin_user_action', user_id=user.id, action='reject') }}"><button class="reject">Reject</button></form>
+        </div>
+      </div>
+      {% else %}
+      <p class="empty-state">No pending registrations.</p>
+      {% endfor %}
+    </div>
+  </div>
+  <div class="approval-section">
+    <h2>Approved Users</h2>
+    <div class="approval-list">
+      {% for user in approved %}
+      <div class="approval-row"><div><strong>{{ user.name }}</strong><small>{{ user.email }}</small></div></div>
+      {% else %}
+      <p class="empty-state">No approved users yet.</p>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+{% endblock %}

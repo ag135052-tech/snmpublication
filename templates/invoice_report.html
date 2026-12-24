@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block heading %}Invoice Report{% endblock %}
+{% block content %}
+<p class="subtitle">Review purchase and sale activity recorded through the Purchase and Sell pages.</p>
+<div class="report-note">Invoice tracking starts with this update; earlier stock changes have no saved invoice history. Each recorded stock operation uses the book's current catalog price.</div>
+
+<section class="panel formpanel invoice-filters-panel">
+  <form class="invoice-filters" method="get" action="{{ url_for('invoice_report') }}">
+    <label>Transaction type
+      <select name="type">
+        <option value="all" {% if transaction_type == 'all' %}selected{% endif %}>All types</option>
+        <option value="sale" {% if transaction_type == 'sale' %}selected{% endif %}>Sales</option>
+        <option value="purchase" {% if transaction_type == 'purchase' %}selected{% endif %}>Purchases</option>
+      </select>
+    </label>
+    <label>From date<input type="date" name="date_from" value="{{ date_from }}"></label>
+    <label>To date<input type="date" name="date_to" value="{{ date_to }}"></label>
+    <div class="invoice-filter-actions">
+      <a class="btn" href="{{ url_for('invoice_report') }}">Reset</a>
+      <button class="btn primary" type="submit">Apply Filters</button>
+    </div>
+  </form>
+</section>
+
+<section class="stats report-stats">
+  <div class="stat"><div class="statlabel">Matching invoices</div><div class="number">{{ transaction_count }}</div></div>
+  <div class="stat"><div class="statlabel">Sales total</div><div class="number">₹{{ "%.2f"|format(sales_total) }}</div></div>
+  <div class="stat"><div class="statlabel">Purchases total</div><div class="number">₹{{ "%.2f"|format(purchases_total) }}</div></div>
+</section>
+
+<section class="panel">
+  <div class="panelhead">
+    <div><h2>Invoice Activity</h2><p>One invoice reference is created for each successful stock operation.</p></div>
+  </div>
+  <div class="tablewrap">
+    <table>
+      <thead>
+        <tr><th>Invoice No.</th><th>Date</th><th>Type</th><th>Book</th><th>ISBN</th><th>Supplier</th><th>Quantity</th><th>Unit Price</th><th>Total</th></tr>
+      </thead>
+      <tbody>
+      {% for item in transactions %}
+        <tr>
+          <td><strong>{{ item.invoice_no }}</strong></td>
+          <td>{{ item.created_at }}</td>
+          <td><span class="pill {% if item.transaction_type == 'sale' %}good{% else %}low{% endif %}">{{ type_labels[item.transaction_type] }}</span></td>
+          <td>{{ item.book_title }}</td>
+          <td>{{ item.isbn or '—' }}</td>
+          <td>{{ item.supplier or '—' }}</td>
+          <td>{{ item.quantity }}</td>
+          <td>₹{{ "%.2f"|format(item.unit_price) }}</td>
+          <td>₹{{ "%.2f"|format(item.total_amount) }}</td>
+        </tr>
+      {% else %}
+        <tr><td class="empty" colspan="9">No invoice activity matches these filters yet.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

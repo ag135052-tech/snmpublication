@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: snmprakashan
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app
+    autoDeployTrigger: commit
+    healthCheckPath: /login
+    envVars:
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ADMIN_EMAIL
+        value: snmpublication@gmail.com
+      - key: ADMIN_PASSWORD
+        sync: false

@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block heading %}Invoice Stock Report{% endblock %}
+{% block content %}
+<p class="subtitle">See opening stock, purchases, sales, adjustments, and closing stock by book.</p>
+<div class="report-note">Opening balances are captured from current stock when tracking starts. Movements before that date cannot be reconstructed; later purchases, sales, and manual stock changes are included.</div>
+
+<section class="panel formpanel invoice-filters-panel">
+  <form class="invoice-filters" method="get" action="{{ url_for('invoice_stock_report') }}">
+    <label>From date<input type="date" name="date_from" value="{{ date_from }}"></label>
+    <label>To date<input type="date" name="date_to" value="{{ date_to }}"></label>
+    <div class="invoice-filter-actions">
+      <a class="btn" href="{{ url_for('invoice_stock_report') }}">Reset</a>
+      <button class="btn primary" type="submit">Apply Dates</button>
+    </div>
+  </form>
+</section>
+
+<section class="stats report-stats">
+  <div class="stat"><div class="statlabel">Opening units</div><div class="number">{{ summary.opening_quantity }}</div></div>
+  <div class="stat"><div class="statlabel">Purchased</div><div class="number">{{ summary.purchased }}</div></div>
+  <div class="stat"><div class="statlabel">Sold</div><div class="number">{{ summary.sold }}</div></div>
+  <div class="stat"><div class="statlabel">Closing units</div><div class="number">{{ summary.closing_quantity }}</div></div>
+</section>
+
+<section class="panel">
+  <div class="panelhead">
+    <div><h2>Stock Movement Summary</h2><p>{{ date_from }} through {{ date_to }} · Other stock in/out includes manual adjustments.</p></div>
+  </div>
+  <div class="tablewrap">
+    <table>
+      <thead>
+        <tr><th>Book</th><th>Opening stock</th><th>Purchased</th><th>Sold</th><th>Other stock in</th><th>Other stock out</th><th>Closing stock</th></tr>
+      </thead>
+      <tbody>
+      {% for item in stock_rows %}
+        <tr>
+          <td><strong>{{ item.book_title }}</strong></td>
+          <td>{{ item.opening_quantity }}</td>
+          <td>{{ item.purchased }}</td>
+          <td>{{ item.sold }}</td>
+          <td>{{ item.adjustment_in }}</td>
+          <td>{{ item.adjustment_out }}</td>
+          <td><strong>{{ item.closing_quantity }}</strong></td>
+        </tr>
+      {% else %}
+        <tr><td class="empty" colspan="7">{% if valid_range %}No stock records are available for this date range.{% else %}Choose a valid date range to view stock movements.{% endif %}</td></tr>
+      {% endfor %}
+      </tbody>
+      {% if stock_rows %}
+      <tfoot>
+        <tr>
+          <th>Total</th>
+          <th>{{ summary.opening_quantity }}</th>
+          <th>{{ summary.purchased }}</th>
+          <th>{{ summary.sold }}</th>
+          <th>{{ summary.adjustment_in }}</th>
+          <th>{{ summary.adjustment_out }}</th>
+          <th>{{ summary.closing_quantity }}</th>
+        </tr>
+      </tfoot>
+      {% endif %}
+    </table>
+  </div>
+</section>
+{% endblock %}

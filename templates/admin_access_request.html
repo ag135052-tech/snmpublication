@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block heading %}Request Admin Access{% endblock %}
+{% block content %}
+<p class="subtitle">Explain why you need administrator access. An existing administrator will review your request.</p>
+<section class="panel formpanel">
+  {% if latest_request and latest_request.status == 'pending' %}
+  <div class="request-status">
+    <strong>Request pending</strong>
+    <p>Submitted {{ latest_request.requested_at }}. You can submit another request after this one is reviewed.</p>
+    <blockquote>{{ latest_request.reason }}</blockquote>
+  </div>
+  {% elif latest_request and latest_request.status == 'approved' %}
+  <div class="request-status">
+    <strong>Administrator access granted</strong>
+    <p>Sign out and back in to refresh your administrator access.</p>
+  </div>
+  {% elif latest_request and latest_request.status == 'rejected' %}
+  <div class="request-status rejected-status">
+    <strong>Your previous request was rejected</strong>
+    <p>You may submit a new request with more information.</p>
+  </div>
+  {% endif %}
+  {% if not latest_request or latest_request.status == 'rejected' %}
+  <form class="bookform" method="post">
+    <label class="wide">Reason for requesting admin access
+      <textarea name="reason" rows="5" maxlength="500" required></textarea>
+    </label>
+    <div class="formactions"><button class="btn primary" type="submit">Submit Request</button></div>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

@@ -37,4 +37,6 @@ Deploy the Flask app:
 - Set ADMIN_PASSWORD to a strong password when prompted, then create the Blueprint.
 - Render's free service uses an ephemeral filesystem; SQLite data can be lost when the service restarts or redeploys. The GitHub Pages site is a separate static demo.
 
+On the GitHub Pages demo, the Invoice Stock Report tracks movements in browser storage starting from the first visit. Its data is per browser and is separate from the Flask app's database.
+
 For local learning/demo use.

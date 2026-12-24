@@ -1,6 +1,7 @@
 const STORAGE_KEY = "snm-prakashan-books";
 const USERS_KEY = "snm-prakashan-users";
 const SESSION_KEY = "snm-prakashan-session";
+const STOCK_TRACKING_KEY = "snm-prakashan-stock-tracking";
 const app = document.getElementById("app");
 const title = document.getElementById("page-title");
 const flash = document.getElementById("flash");
@@ -20,6 +21,59 @@ function loadBooks() {
   return seed;
 }
 let books = loadBooks();
+function localDate() {
+  const date = new Date();
+  return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,"0")}-${String(date.getDate()).padStart(2,"0")}`;
+}
+function loadStockTracking() {
+  try {
+    const tracking = JSON.parse(localStorage.getItem(STOCK_TRACKING_KEY));
+    if (tracking && typeof tracking.trackingStart === "string"
+      && Array.isArray(tracking.openings) && Array.isArray(tracking.movements)) return tracking;
+  } catch (_) {}
+  return null;
+}
+let stockTracking = loadStockTracking();
+function saveStockTracking() {
+  localStorage.setItem(STOCK_TRACKING_KEY, JSON.stringify(stockTracking));
+}
+function recordStockMovement(book, movementType, quantity) {
+  if (quantity <= 0) return;
+  stockTracking.movements.push({
+    bookId: book.id,
+    bookTitle: book.title,
+    movementType,
+    quantity,
+    date: localDate()
+  });
+  saveStockTracking();
+}
+function addStockOpening(book, quantity) {
+  const capturedAt = localDate();
+  stockTracking.openings.push({bookId:book.id,bookTitle:book.title,quantity:0,capturedAt});
+  recordStockMovement(book, "adjustment_in", quantity);
+  saveStockTracking();
+}
+function initializeStockTracking() {
+  const today = localDate();
+  if (!stockTracking) {
+    stockTracking = {
+      trackingStart: today,
+      openings: books.map(book => ({
+        bookId: book.id,
+        bookTitle: book.title,
+        quantity: Number(book.quantity),
+        capturedAt: today
+      })),
+      movements: []
+    };
+    saveStockTracking();
+    return;
+  }
+  const openingIds = new Set(stockTracking.openings.map(opening => opening.bookId));
+  books.filter(book => !openingIds.has(book.id)).forEach(book => addStockOpening(book, Number(book.quantity)));
+}
+initializeStockTracking();
 function save() { localStorage.setItem(STORAGE_KEY, JSON.stringify(books)); }
 function money(value) { return `₹${Number(value).toFixed(2)}`; }
 function normalizeISBN(value) { return String(value || "").replace(/[^0-9Xx]/g,"").toUpperCase(); }
@@ -188,6 +242,8 @@ function escapeHtml(value) {
 function bindDeleteButtons() {
   document.querySelectorAll("[data-delete]").forEach(button => button.addEventListener("click", () => {
     if (!confirm("Delete this book?")) return;
+    const book = books.find(item => item.id === Number(button.dataset.delete));
+    if (book) recordStockMovement(book, "adjustment_out", Number(book.quantity));
     books = books.filter(book => book.id !== Number(button.dataset.delete));
     save(); notify("Book deleted."); route();
   }));
@@ -213,8 +269,16 @@ function formPage(id) {
     const data = Object.fromEntries(new FormData(event.currentTarget));
     if (!data.title.trim() || !data.author.trim()) return;
     const record = {...data,title:data.title.trim(),author:data.author.trim(),isbn:normalizeISBN(data.isbn),quantity:Math.max(0,Number(data.quantity)),price:Math.max(0,Number(data.price))};
-    if (book) Object.assign(book,record);
-    else record.id = Math.max(0,...books.map(item => item.id))+1,books.push(record);
+    if (book) {
+      const quantityChange = record.quantity - Number(book.quantity);
+      Object.assign(book,record);
+      if (quantityChange > 0) recordStockMovement(book, "adjustment_in", quantityChange);
+      if (quantityChange < 0) recordStockMovement(book, "adjustment_out", Math.abs(quantityChange));
+    } else {
+      record.id = Math.max(0,...books.map(item => item.id),...stockTracking.openings.map(item => item.bookId))+1;
+      books.push(record);
+      addStockOpening(record, record.quantity);
+    }
     save(); notify(book ? "Book updated." : "Book added."); location.hash = "#books";
   });
   setupScanner(document.getElementById("isbn"), "start-camera", "stop-camera", "reader", "scanner-status");
@@ -276,12 +340,116 @@ function stockAction(action,isbn,amount) {
   const book=findByISBN(isbn);
   if(!book){notify("No matching inventory book.");return;}
   if(action==="sell"&&amount>book.quantity){notify(`Not enough stock for ${book.title}.`);return;}
-  book.quantity += action==="purchase"?amount:-amount;save();notify(`${action==="purchase"?"Purchased":"Sold"} ${amount} copy/copies of ${book.title}.`);
+  book.quantity += action==="purchase"?amount:-amount;
+  recordStockMovement(book, action==="purchase"?"purchase":"sale", amount);
+  save();notify(`${action==="purchase"?"Purchased":"Sold"} ${amount} copy/copies of ${book.title}.`);
   location.hash="#books";
 }
 
+function validDate(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0,10) === value;
+}
+
+function invoiceStockPage(requestedFrom, requestedTo) {
+  title.textContent = "Invoice Stock Report";
+  const today = localDate();
+  const trackingStart = stockTracking.trackingStart || today;
+  let dateFrom = requestedFrom || trackingStart;
+  let dateTo = requestedTo || today;
+  let notice = `Stock movement tracking starts on ${trackingStart}; earlier movements are unavailable in this browser demo.`;
+
+  if (!validDate(dateFrom)) dateFrom = trackingStart;
+  if (!validDate(dateTo)) dateTo = today;
+  if (dateFrom < trackingStart) {
+    dateFrom = trackingStart;
+    notice = `Stock movement history is available only from ${trackingStart}.`;
+  }
+  const validRange = dateFrom <= dateTo;
+  const rows = validRange
+    ? stockTracking.openings
+      .filter(opening => opening.capturedAt <= dateTo)
+      .map(opening => {
+        const movements = stockTracking.movements.filter(
+          movement => movement.bookId === opening.bookId && movement.date <= dateTo
+        );
+        const inRange = movements.filter(movement => movement.date >= dateFrom);
+        const beforeRange = movements.filter(movement => movement.date < dateFrom);
+        const total = (type, list) => list
+          .filter(movement => movement.movementType === type)
+          .reduce((sum,movement) => sum + movement.quantity, 0);
+        const openingQuantity = opening.quantity
+          + total("purchase", beforeRange) + total("adjustment_in", beforeRange)
+          - total("sale", beforeRange) - total("adjustment_out", beforeRange);
+        const purchased = total("purchase", inRange);
+        const sold = total("sale", inRange);
+        const adjustmentIn = total("adjustment_in", inRange);
+        const adjustmentOut = total("adjustment_out", inRange);
+        const latestMovement = movements[movements.length - 1];
+        const currentBook = books.find(book => book.id === opening.bookId);
+        return {
+          bookTitle: currentBook?.title || latestMovement?.bookTitle || opening.bookTitle,
+          openingQuantity,
+          purchased,
+          sold,
+          adjustmentIn,
+          adjustmentOut,
+          closingQuantity: openingQuantity + purchased + adjustmentIn - sold - adjustmentOut
+        };
+      })
+      .sort((left,right) => left.bookTitle.localeCompare(right.bookTitle))
+    : [];
+  const summary = rows.reduce((result,row) => {
+    result.openingQuantity += row.openingQuantity;
+    result.purchased += row.purchased;
+    result.sold += row.sold;
+    result.adjustmentIn += row.adjustmentIn;
+    result.adjustmentOut += row.adjustmentOut;
+    result.closingQuantity += row.closingQuantity;
+    return result;
+  }, {openingQuantity:0,purchased:0,sold:0,adjustmentIn:0,adjustmentOut:0,closingQuantity:0});
+
+  app.innerHTML = `<p class="subtitle">See opening stock, purchases, sales, adjustments, and closing stock by book.</p>
+    <div class="report-note">${escapeHtml(notice)}</div>
+    <section class="panel formpanel">
+      <form class="invoice-filters" id="invoice-stock-filters">
+        <label>From date<input type="date" name="date_from" value="${dateFrom}" required></label>
+        <label>To date<input type="date" name="date_to" value="${dateTo}" required></label>
+        <div class="invoice-filter-actions">
+          <a class="btn" href="#invoice-stock">Reset</a>
+          <button class="btn primary" type="submit">Apply Dates</button>
+        </div>
+      </form>
+    </section>
+    <section class="stats report-stats">
+      <div class="stat"><div class="statlabel">Opening units</div><div class="number">${summary.openingQuantity}</div></div>
+      <div class="stat"><div class="statlabel">Purchased</div><div class="number">${summary.purchased}</div></div>
+      <div class="stat"><div class="statlabel">Sold</div><div class="number">${summary.sold}</div></div>
+      <div class="stat"><div class="statlabel">Closing units</div><div class="number">${summary.closingQuantity}</div></div>
+    </section>
+    <section class="panel">
+      <div class="panelhead"><div><h2>Stock Movement Summary</h2><p>${dateFrom} through ${dateTo} · Other stock in/out includes manual adjustments.</p></div></div>
+      <div class="tablewrap"><table>
+        <thead><tr><th>Book</th><th>Opening stock</th><th>Purchased</th><th>Sold</th><th>Other stock in</th><th>Other stock out</th><th>Closing stock</th></tr></thead>
+        <tbody>${rows.map(row => `<tr>
+          <td><strong>${escapeHtml(row.bookTitle)}</strong></td>
+          <td>${row.openingQuantity}</td><td>${row.purchased}</td><td>${row.sold}</td>
+          <td>${row.adjustmentIn}</td><td>${row.adjustmentOut}</td><td><strong>${row.closingQuantity}</strong></td>
+        </tr>`).join("") || `<tr><td colspan="7">${validRange ? "No stock records are available for this date range." : "Choose a valid date range to view stock movements."}</td></tr>`}</tbody>
+        ${rows.length ? `<tfoot><tr><th>Total</th><th>${summary.openingQuantity}</th><th>${summary.purchased}</th><th>${summary.sold}</th><th>${summary.adjustmentIn}</th><th>${summary.adjustmentOut}</th><th>${summary.closingQuantity}</th></tr></tfoot>` : ""}
+      </table></div>
+    </section>`;
+
+  document.getElementById("invoice-stock-filters").addEventListener("submit", event => {
+    event.preventDefault();
+    const data = Object.fromEntries(new FormData(event.currentTarget));
+    location.hash = `#invoice-stock/${data.date_from}/${data.date_to}`;
+  });
+}
+
 function route() {
-  const [page,id]=location.hash.slice(1).split("/");
+  const [page,routeId,dateFrom]=location.hash.slice(1).split("/");
   if(page==="login"||page==="register"){
     showAuth(page);
     return;
@@ -294,9 +462,10 @@ function route() {
   document.querySelectorAll("[data-nav]").forEach(link=>link.classList.toggle("active",link.dataset.nav===location.hash.slice(1).split("/")[0]));
   if(page==="books")booksPage();
   else if(page==="add")formPage();
-  else if(page==="edit")formPage(id);
+  else if(page==="edit")formPage(routeId);
   else if(page==="purchase")stockPage("purchase");
   else if(page==="sell")stockPage("sell");
+  else if(page==="invoice-stock")invoiceStockPage(routeId,dateFrom);
   else dashboard();
 }
 window.addEventListener("hashchange",route);
